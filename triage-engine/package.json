@@ -1,0 +1,14 @@
+{
+  "name": "ai-incident-commander",
+  "version": "1.0.0",
+  "description": "AI Incident Commander & Automated Post-Mortem Triage Engine",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

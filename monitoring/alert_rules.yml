@@ -1,0 +1,48 @@
+groups:
+  - name: faultlab-slo-alerts
+    rules:
+      - alert: HighHttp5xxErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[1m]))
+            /
+            clamp_min(sum(rate(http_requests_total[1m])), 1)
+          ) * 100 > 8
+        for: 15s
+        labels:
+          severity: critical
+          service: faultlab-api
+        annotations:
+          summary: "5xx error rate exceeded 8% on faultlab-api"
+          description: "High error budget burn detected across checkout routes."
+
+      - alert: HighP95LatencySLA
+        expr: |
+          histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[1m])) by (le)) > 0.75
+        for: 15s
+        labels:
+          severity: critical
+          service: faultlab-api
+        annotations:
+          summary: "p95 latency exceeded 750ms SLA"
+          description: "Downstream latency degradation impacting checkout SLA."
+
+      - alert: PostgresPoolExhaustion
+        expr: (active_db_connections / db_pool_max_connections) * 100 > 82
+        for: 15s
+        labels:
+          severity: critical
+          service: postgres-pool
+        annotations:
+          summary: "PostgreSQL pool saturation above 82%"
+          description: "Potential connection leak causing pool starvation."
+
+      - alert: ContainerMemoryPressure
+        expr: (process_resident_memory_bytes / container_memory_limit_bytes) * 100 > 80
+        for: 15s
+        labels:
+          severity: critical
+          service: faultlab-api
+        annotations:
+          summary: "Container RSS memory above 80% of limit"
+          description: "Possible unbounded cache or memory leak detected."

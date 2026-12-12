@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisOps // AI Incident Commander</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-aurora"></div>
+
+  <!-- Top Command Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/>
+          <path d="M8 12l2.5 2.5L16 9"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">AegisOps <span class="badge-ai">AI Commander</span></div>
+        <div class="brand-sub">Autonomous 3-Signal Observability &amp; Post-Mortem Engine</div>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div id="global-status-pill" class="status-pill healthy">
+        <span class="pulse-dot"></span>
+        <span id="global-status-text">SYSTEM HEALTHY · v1.4.2-stable</span>
+      </div>
+      <div class="live-clock" id="stream-indicator">
+        <span class="dot-live"></span> SSE Live
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <label class="toggle-chip" title="Automatically rollback without waiting for human approval">
+        <input type="checkbox" id="auto-rollback-toggle" />
+        <span>Auto-Rollback</span>
+      </label>
+      <button class="btn btn-ghost" id="btn-postmortems">
+        Post-Mortems <span class="count-pill" id="pm-count">0</span>
+      </button>
+      <button class="btn btn-accent" id="btn-settings">
+        <span id="gemini-dot" class="dot-off"></span> Gemini Config
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Chaos & Deployment Simulator Deck -->
+    <section class="sim-bar glass">
+      <div class="sim-left">
+        <span class="sim-label">DEPLOY / FAULT SIMULATOR</span>
+        <div class="deploy-pills" id="deploy-pills">
+          <button class="dep-btn active" data-version="v1.4.2-stable">
+            <span class="dep-dot ok"></span> v1.4.2 Stable
+          </button>
+          <button class="dep-btn" data-version="v1.5.0-null-pointer">
+            <span class="dep-dot err"></span> v1.5.0 NullPointer
+          </button>
+          <button class="dep-btn" data-version="v1.5.1-db-pool-leak">
+            <span class="dep-dot err"></span> v1.5.1 DB Pool Leak
+          </button>
+          <button class="dep-btn" data-version="v1.5.2-latency-spike">
+            <span class="dep-dot warn"></span> v1.5.2 Latency Spike
+          </button>
+          <button class="dep-btn" data-version="v1.5.3-memory-pressure">
+            <span class="dep-dot warn"></span> v1.5.3 Memory Leak
+          </button>
+        </div>
+      </div>
+      <div class="sim-right">
+        <button class="btn btn-cyan" id="btn-burst">⚡ +45 Req Burst</button>
+        <button class="btn btn-ghost" id="btn-traffic-toggle">Pause Traffic</button>
+      </div>
+    </section>
+
+    <!-- Active Incident Banner (Hidden when healthy) -->
+    <section id="incident-banner" class="incident-banner hidden">
+      <div class="incident-banner-left">
+        <div class="sev-badge" id="banner-sev">P1</div>
+        <div>
+          <div class="incident-banner-title" id="banner-title">Active Incident Detected</div>
+          <div class="incident-banner-meta" id="banner-meta">Correlating Prometheus, Loki &amp; Git signals...</div>
+        </div>
+      </div>
+      <div class="incident-banner-right">
+        <div class="mttr-stopwatch">
+          <span class="stopwatch-label">LIVE MTTR</span>
+          <span class="stopwatch-val" id="live-mttr-timer">00:00</span>
+        </div>
+        <button class="btn btn-danger-solid" id="btn-banner-rollback">
+          ↺ Approve &amp; Rollback to v1.4.2
+        </button>
+      </div>
+    </section>
+
+    <!-- 6 Interactive KPI Cards -->
+    <section class="kpi-grid">
+      <article class="kpi-card glass interactive" data-kpi="slo" id="kpi-card-slo">
+        <div class="kpi-head">
+          <span class="kpi-title">SLO Attainment</span>
+          <span class="kpi-badge ok" id="kpi-slo-target">Target 99.9%</span>
+        </div>
+        <div class="kpi-main">
+          <span class="kpi-value" id="kpi-availability">100.00%</span>
+          <span class="kpi-sub" id="kpi-budget-text">100% budget left</span>
+        </div>
+        <div class="budget-track">
+          <div class="budget-fill" id="kpi-budget-bar" style="width: 100%"></div>
+        </div>
+        <div class="kpi-hint">Click to cycle SLO target</div>
+      </article>
+
+      <article class="kpi-card glass interactive active-focus" data-kpi="errorRate" id="kpi-card-errorRate">
+        <div class="kpi-head">
+          <span class="kpi-title">5xx Error Rate</span>
+          <span class="kpi-badge" id="kpi-err-delta">Alert &ge; 8%</span>
+        </div>
+        <div class="kpi-main">
+          <span class="kpi-value" id="kpi-error-rate">0.00%</span>
+          <svg class="sparkline" id="spark-error" viewBox="0 0 120 34"></svg>
+        </div>
+        <div class="kpi-hint" id="kpi-total-errors">0 errors / 0 reqs</div>
+      </article>
+
+      <article class="kpi-card glass interactive" data-kpi="latency" id="kpi-card-latency">
+        <div class="kpi-head">
+          <span class="kpi-title">p95 Latency</span>
+          <span class="kpi-badge" id="kpi-lat-sla">SLA 750ms</span>
+        </div>
+        <div class="kpi-main">
+          <span class="kpi-value" id="kpi-latency">0 ms</span>
+          <svg class="sparkline" id="spark-latency" viewBox="0 0 120 34"></svg>
+        </div>
+        <div class="kpi-hint" id="kpi-evloop">Event loop lag: 0ms</div>
+      </article>
+
+      <article class="kpi-card glass interactive" data-kpi="rps" id="kpi-card-rps">
+        <div class="kpi-head">
+          <span class="kpi-title">Throughput (RPS)</span>
+          <span class="kpi-badge cyan" id="kpi-queue">Queue: 0</span>
+        </div>
+        <div class="kpi-main">
+          <span class="kpi-value" id="kpi-rps">0.0</span>
+          <svg class="sparkline" id="spark-rps" viewBox="0 0 120 34"></svg>
+        </div>
+        <div class="kpi-hint">Click to focus chart on RPS</div>
+      </article>
+
+      <article class="kpi-card glass interactive" data-kpi="mttd" id="kpi-card-mttd">
+        <div class="kpi-head">
+          <span class="kpi-title">Avg MTTD</span>
+          <span class="kpi-badge violet" id="kpi-ai-mode">Heuristic</span>
+        </div>
+        <div class="kpi-main">
+          <span class="kpi-value" id="kpi-mttd">12s</span>
+          <span class="kpi-sub">Detection speed</span>
+        </div>
+        <div class="kpi-hint">Click to view incident history</div>
+      </article>
+
+      <article class="kpi-card glass interactive" data-kpi="mttr" id="kpi-card-mttr">
+        <div class="kpi-head">
+          <span class="kpi-title">Avg MTTR</span>
+          <span class="kpi-badge ok" id="kpi-resolved-badge">0 Resolved</span>
+        </div>
+        <div class="kpi-main">
+          <span class="kpi-value" id="kpi-mttr">--</span>
+          <span class="kpi-sub" id="kpi-active-count">0 active</span>
+        </div>
+        <div class="kpi-hint">Click to open Post-Mortem Studio</div>
+      </article>
+    </section>
+
+    <!-- Middle Row: Interactive Multi-Series Chart + Resource Rings & Topology -->
+    <section class="grid-2-1">
+      <!-- Live Telemetry Chart -->
+      <div class="panel glass">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Live Telemetry &amp; Anomaly Timeline</h2>
+            <p class="panel-sub">Hover anywhere for exact Prometheus metrics &amp; deployment markers</p>
+          </div>
+          <div class="chart-controls">
+            <button class="series-pill active" data-series="errorRate"><span class="swatch err"></span> Error %</button>
+            <button class="series-pill active" data-series="latency"><span class="swatch lat"></span> p95 ms</button>
+            <button class="series-pill active" data-series="rps"><span class="swatch rps"></span> RPS</button>
+            <select id="time-window-select" class="select-sm">
+              <option value="30">Last 1m</option>
+              <option value="90" selected>Last 3m</option>
+              <option value="180">All (6m)</option>
+            </select>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="telemetry-canvas"></canvas>
+          <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+        </div>
+      </div>
+
+      <!-- Saturation Rings + Interactive Service Topology -->
+      <div class="panel glass">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Saturation &amp; Service Topology</h2>
+            <p class="panel-sub">Click a service node to filter logs &amp; inspect route KPIs</p>
+          </div>
+          <button class="btn-xs" id="btn-clear-route" title="Show all routes">All Routes</button>
+        </div>
+
+        <div class="rings-row">
+          <div class="ring-item">
+            <svg class="ring-svg" viewBox="0 0 80 80">
+              <circle class="ring-bg" cx="40" cy="40" r="32" />
+              <circle class="ring-fg cyan" id="ring-db" cx="40" cy="40" r="32" />
+            </svg>
+            <div class="ring-center" id="ring-db-val">12%</div>
+            <div class="ring-label">DB Pool</div>
+          </div>
+          <div class="ring-item">
+            <svg class="ring-svg" viewBox="0 0 80 80">
+              <circle class="ring-bg" cx="40" cy="40" r="32" />
+              <circle class="ring-fg violet" id="ring-mem" cx="40" cy="40" r="32" />
+            </svg>
+            <div class="ring-center" id="ring-mem-val">28%</div>
+            <div class="ring-label">Memory RSS</div>
+          </div>
+          <div class="ring-item">
+            <svg class="ring-svg" viewBox="0 0 80 80">
+              <circle class="ring-bg" cx="40" cy="40" r="32" />
+              <circle class="ring-fg emerald" id="ring-budget" cx="40" cy="40" r="32" />
+            </svg>
+            <div class="ring-center" id="ring-budget-val">100%</div>
+            <div class="ring-label">SLO Budget</div>
+          </div>
+        </div>
+
+        <div class="topology-grid" id="topology-grid"></div>
+      </div>
+    </section>
+
+    <!-- Bottom Row: AI Incident Commander Triage Workspace + Live Loki Log Stream -->
+    <section class="grid-1-1">
+      <!-- AI Triage Panel -->
+      <div class="panel glass">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">AI Incident Commander Workspace</h2>
+            <p class="panel-sub" id="triage-subtitle">Autonomous Root Cause, 3-Signal Evidence &amp; Rollback</p>
+          </div>
+          <div class="triage-actions">
+            <button class="btn-xs" id="btn-reanalyze" disabled>↻ Re-Analyze</button>
+            <button class="btn-xs" id="btn-mark-resolved" disabled>✓ Resolve</button>
+            <button class="btn-xs btn-emerald" id="btn-download-pm" disabled>⬇ Post-Mortem .md</button>
+          </div>
+        </div>
+
+        <div id="triage-empty" class="empty-state">
+          <div class="empty-orb"></div>
+          <h3>All Systems Nominal</h3>
+          <p>Deploy a faulty version above (e.g. <code>v1.5.0 NullPointer</code> or <code>v1.5.1 DB Pool Leak</code>) to watch Prometheus, Loki &amp; Git signals trigger AI triage in real time.</p>
+        </div>
+
+        <div id="triage-content" class="hidden">
+          <div class="triage-summary-bar">
+            <div class="confidence-wrap">
+              <svg class="conf-ring" viewBox="0 0 64 64">
+                <circle class="ring-bg" cx="32" cy="32" r="26" />
+                <circle class="ring-fg violet" id="conf-ring-fg" cx="32" cy="32" r="26" />
+              </svg>
+              <div class="conf-val" id="triage-confidence">95%</div>
+            </div>
+            <div class="triage-meta-col">
+              <div class="triage-badges">
+                <span class="tag sev" id="triage-sev">P1</span>
+                <span class="tag status" id="triage-status">TRIAGED</span>
+                <span class="tag engine" id="triage-engine">Heuristic Engine</span>
+              </div>
+              <h3 class="triage-inc-title" id="triage-title">Incident Title</h3>
+              <div class="triage-commit" id="triage-commit">Suspected Commit: --</div>
+            </div>
+          </div>
+
+          <div class="tabs-bar">
+            <button class="tab-btn active" data-tab="rootcause">AI Root Cause</button>
+            <button class="tab-btn" data-tab="evidence">3-Signal Evidence</button>
+            <button class="tab-btn" data-tab="diff">Git Commit Diff</button>
+            <button class="tab-btn" data-tab="postmortem">Post-Mortem</button>
+          </div>
+
+          <div class="tab-pane active" id="tab-rootcause">
+            <div class="rc-box">
+              <div class="rc-label">ROOT CAUSE DIAGNOSIS</div>
+              <p id="rc-text"></p>
+              <div class="rc-blast"><strong>Blast Radius:</strong> <span id="rc-blast"></span></div>
+            </div>
+            <div class="checklist-box">
+              <div class="rc-label">INTERACTIVE REMEDIATION RUNBOOK</div>
+              <ul class="remediation-list" id="remediation-list"></ul>
+            </div>
+            <div class="cmd-box">
+              <code id="rollback-cmd"></code>
+              <button class="btn-xs" id="btn-copy-cmd">Copy</button>
+            </div>
+          </div>
+
+          <div class="tab-pane" id="tab-evidence">
+            <ul class="evidence-list" id="evidence-list"></ul>
+            <div class="rc-label" style="margin-top:12px;">INCIDENT TIMELINE</div>
+            <ul class="timeline-list" id="timeline-list"></ul>
+          </div>
+
+          <div class="tab-pane" id="tab-diff">
+            <pre class="diff-viewer" id="diff-viewer"></pre>
+          </div>
+
+          <div class="tab-pane" id="tab-postmortem">
+            <pre class="pm-viewer" id="pm-viewer"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Logs & Incident History -->
+      <div class="panel glass">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Live Loki Log Stream &amp; History</h2>
+            <p class="panel-sub" id="log-filter-label">Showing all routes</p>
+          </div>
+          <div class="log-controls">
+            <select id="log-level-filter" class="select-sm">
+              <option value="ALL">ALL Levels</option>
+              <option value="ERROR">ERROR Only</option>
+              <option value="WARN">WARN</option>
+              <option value="INFO">INFO</option>
+            </select>
+            <input type="text" id="log-search" class="input-sm" placeholder="Filter logs..." />
+          </div>
+        </div>
+
+        <div class="log-console" id="log-console"></div>
+
+        <div class="history-strip">
+          <div class="rc-label">RECENT INCIDENTS (CLICK TO INSPECT)</div>
+          <div class="history-pills" id="incident-history-list">
+            <span class="muted">No incidents recorded yet.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Gemini Settings Modal -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <h3>AI &amp; SLO Configuration</h3>
+        <button class="btn-xs" data-close="modal-settings">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>Google Gemini API Key (optional — offline heuristic engine runs automatically if empty)</span>
+          <input type="password" id="input-gemini-key" placeholder="AIzaSy..." />
+        </label>
+        <label class="field">
+          <span>SLO Availability Target (%)</span>
+          <input type="number" id="input-slo-target" min="90" max="99.99" step="0.05" value="99.9" />
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close="modal-settings">Cancel</button>
+        <button class="btn btn-accent" id="btn-save-settings">Save Configuration</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-Mortems Modal -->
+  <div id="modal-postmortems" class="modal hidden">
+    <div class="modal-card glass modal-wide">
+      <div class="modal-head">
+        <h3>Generated Post-Mortem Archive</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn-xs btn-emerald" id="btn-modal-download-pm" disabled>⬇ Download .md</button>
+          <button class="btn-xs" data-close="modal-postmortems">✕</button>
+        </div>
+      </div>
+      <div class="modal-body pm-modal-grid">
+        <div id="pm-file-list" class="pm-file-list"></div>
+        <pre id="pm-file-preview" class="pm-viewer"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

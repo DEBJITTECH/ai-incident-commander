@@ -1,0 +1,94 @@
+services:
+  demo-app:
+    build: ./demo-app
+    container_name: faultlab-demo-app
+    ports:
+      - "4001:4001"
+    environment:
+      - PORT=4001
+      - ENABLE_BACKGROUND_TRAFFIC=true
+      - LOG_STDOUT=true
+    networks:
+      - aegisops-net
+
+  triage-engine:
+    build: ./triage-engine
+    container_name: aegisops-triage-engine
+    ports:
+      - "4000:4000"
+    environment:
+      - PORT=4000
+      - DEMO_APP_URL=http://demo-app:4001
+      - PROMETHEUS_URL=http://prometheus:9090
+      - LOKI_URL=http://loki:3100
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - POSTMORTEMS_DIR=/postmortems
+    volumes:
+      - ./postmortems:/postmortems
+    depends_on:
+      - demo-app
+      - prometheus
+      - loki
+    networks:
+      - aegisops-net
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: aegisops-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.enable-lifecycle"
+    depends_on:
+      - demo-app
+    networks:
+      - aegisops-net
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: aegisops-alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+    depends_on:
+      - triage-engine
+    networks:
+      - aegisops-net
+
+  loki:
+    image: grafana/loki:3.1.1
+    container_name: aegisops-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml:ro
+    command:
+      - "-config.file=/etc/loki/local-config.yaml"
+    networks:
+      - aegisops-net
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: aegisops-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - aegisops-net
+
+networks:
+  aegisops-net:
+    driver: bridge

@@ -1,0 +1,13 @@
+{
+  "name": "faultlab-demo-app",
+  "version": "1.4.2",
+  "description": "FaultLab microservice with Prometheus metrics and deploy/fault simulation",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

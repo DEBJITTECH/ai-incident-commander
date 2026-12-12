@@ -1,0 +1,14 @@
+global:
+  resolve_timeout: 1m
+
+route:
+  receiver: ai-incident-commander
+  group_wait: 5s
+  group_interval: 10s
+  repeat_interval: 2m
+
+receivers:
+  - name: ai-incident-commander
+    webhook_configs:
+      - url: http://triage-engine:4000/api/webhooks/alertmanager
+        send_resolved: true

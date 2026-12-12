@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Environment secrets (keep .env.example)
+.env
+.env.local
+.env.*.local
+
+# Generated runtime post-mortems (keep folder via .gitkeep)
+postmortems/*.md
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
